@@ -1,0 +1,100 @@
+# ============================================================
+# gateway: 바깥(board, dashboard, Swagger)에서 들어오는 유일한 입구 (:8080)
+#
+#   /api/v1/ledger/**  → ledger-api (:8082)   원장
+#   /api/v1/**         → backend    (:8081)   회원·주문·데모 데이터
+#
+# board 의 BACKEND_URL 은 그대로 http://localhost:8080 이다 (원래 backend 가 쓰던 포트).
+# backend → ledger-api 내부 호출(/internal/ledger/**)은 게이트웨이를 거치지 않는다. 여기에는 그 라우트가 없다.
+# kotlin-msa gateway 와 같은 구성에서 Consul(lb://)·config-service·인증 필터만 뺐다: 주소는 고정 URI.
+# ============================================================
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # --- 글로벌 타임아웃 ---
+          # 응답 없는 서비스를 무한정 기다리지 않고 빠르게 실패(504)시킨다.
+          httpclient:
+            connect-timeout: 1000 # ms
+            # backend 는 요청 안에서 ledger-api 를 부른다 (그 읽기 타임아웃 5초) → 그보다 조금 길게
+            response-timeout: 10s
+          default-filters:
+            - name: AddRequestHeader
+              args:
+                name: X-Request-Source # 게이트웨이를 통과했다는 증표
+                value: gateway
+            - AddResponseHeader=X-Response-Source, gateway
+            # 일시적 장애(재시작 중, 네트워크 순단) 극복용 재시도
+            - name: Retry
+              args:
+                retries: 2
+                statuses:
+                  - BAD_GATEWAY # 502
+                  - SERVICE_UNAVAILABLE # 503
+                  - GATEWAY_TIMEOUT # 504
+                series: [] # 기본값(5xx 전체) 해제: 500 같은 서버 버그는 재시도해도 같다
+                methods: # 멱등한 조회만! (POST 재시도 = 중복 가입·주문·원장 기록 위험)
+                  - GET
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 500ms
+                  factor: 2
+                  basedOnPreviousValue: true
+          routes:
+            # 순서가 중요하다: 더 구체적인 원장 경로를 먼저 본다
+            - id: ledger-api-route
+              uri: ${LEDGER_API_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/ledger/**
+            - id: backend-route
+              uri: ${BACKEND_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/**
+
+            # --- API 문서: /{서비스}/v3/api-docs → 서비스의 /v3/api-docs ---
+            # (게이트웨이 자신의 /v3/api-docs 와 겹치지 않도록 서비스명 prefix 사용)
+            - id: backend-api-docs-route
+              uri: ${BACKEND_URI:http://localhost:8081}
+              predicates:
+                - Path=/backend/v3/api-docs
+              filters:
+                - RewritePath=/backend/v3/api-docs, /v3/api-docs
+              metadata:
+                response-timeout: 15000 # 문서 생성은 첫 호출 때 느릴 수 있다
+            - id: ledger-api-docs-route
+              uri: ${LEDGER_API_URI:http://localhost:8082}
+              predicates:
+                - Path=/ledger/v3/api-docs
+              filters:
+                - RewritePath=/ledger/v3/api-docs, /v3/api-docs
+              metadata:
+                response-timeout: 15000
+
+# Swagger UI: http://localhost:8080/swagger-ui.html (위쪽 목록에서 서비스를 고른다)
+# "Try it out" 요청은 게이트웨이(:8080)로 간다 → 위 라우트로 각 서비스에 전달된다.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    urls:
+      - name: backend (회원·주문)
+        url: /backend/v3/api-docs
+      - name: ledger-api (원장)
+        url: /ledger/v3/api-docs
+    urls-primary-name: backend (회원·주문)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, gateway # /actuator/gateway/routes 로 라우트 확인
+
+logging:
+  level:
+    com.ledger.gateway: INFO
