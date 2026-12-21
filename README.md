@@ -45,13 +45,7 @@ board 의 `BACKEND_URL`은 그대로 `http://localhost:8080`입니다. 원장이
 | http://localhost:8080/actuator/gateway/routes | 라우트 목록 |
 | http://localhost:8080/actuator/health | 상태 |
 
-세 서비스를 함께 띄우는 순서는 상관없지만, 원장을 쓰는 API(가입·주문)는 ledger-api 가 떠 있어야 성공합니다.
-
-```bash
-(cd ../ledger-api && ./gradlew bootRun) &
-(cd ../backend && ./gradlew bootRun) &
-./gradlew bootRun
-```
+세 서비스를 한 번에 띄우려면 [infra](../infra) 저장소에서 `make up`을 씁니다(끄기는 `make down`). 순서는 상관없지만, 원장을 쓰는 API(가입·주문)는 ledger-api 가 떠 있어야 성공합니다.
 
 ## 동작
 
@@ -66,18 +60,9 @@ board 의 `BACKEND_URL`은 그대로 `http://localhost:8080`입니다. 원장이
 
 Swagger UI 의 "Try it out"은 각 서비스 문서의 `servers` 주소로 요청합니다. 지금은 서비스가 자기 주소(`:8081`, `:8082`)를 적으므로 게이트웨이를 거치지 않고 바로 갑니다.
 
-## 계약 확인 (`scripts/contract-check.sh`)
+## 계약 확인
 
-board 가 부르는 API 67건(데모 데이터, 회원·주문·원장 조회, 가입·충전·주문·상태 변경 흐름, 오류, 결산 정리 분개·역분개, 지난달 마감·취소)을 차례로 호출하고 응답을 파일로 떠 둡니다. 시각은 `<ts>`로 바꿔 둡니다.
-
-```bash
-./scripts/contract-check.sh http://localhost:18080 /tmp/before   # 이관 전: backend 단독 (main)
-./scripts/contract-check.sh http://localhost:8080  /tmp/after    # 이관 후: gateway → backend + ledger-api
-diff -r /tmp/before /tmp/after
-```
-
-- **두 쪽 모두 막 띄운 서버(빈 인메모리 DB)에서** 돌려야 합니다. 데모 데이터 초기화가 id 시퀀스를 되돌리지 않아, 같은 서버에서 두 번 돌리면 id 가 달라집니다.
-- 데모 데이터는 "지금" 기준이므로 같은 날, 가까운 시각에 떠야 합니다.
+board 가 부르는 API 가 이관 전과 같은지 보는 스크립트는 [infra](../infra) 저장소로 옮겼습니다(`make contract`).
 
 ## 테스트
 
