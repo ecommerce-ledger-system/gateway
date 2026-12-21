@@ -1,7 +1,7 @@
 # gateway
 
 E-commerce Ledger System 의 **API 게이트웨이**입니다. 바깥(board, Swagger, curl)에서 들어오는 요청의 유일한 입구(:8080)이고, 경로로 backend 와 ledger-api 에 나눠 보냅니다.
-[kotlin-msa gateway](../kotlin-msa/gateway)와 같은 Spring Cloud Gateway(WebFlux) 구성에서 Consul(`lb://`)·config-service·인증 필터를 뺐습니다. 인증/인가는 없습니다.
+[kotlin-msa gateway](../kotlin-msa/gateway)와 같은 Spring Cloud Gateway(WebFlux) 구성을 Java 로 옮기고, Consul(`lb://`)·config-service·인증 필터를 뺐습니다. 인증/인가는 없습니다.
 
 ```
 board / Swagger / curl
@@ -21,9 +21,10 @@ board 의 `BACKEND_URL`은 그대로 `http://localhost:8080`입니다. 원장이
 
 | 구분 | 사용 기술 |
 |---|---|
-| 언어 | Kotlin 2.4.21, Java 25 (Gradle toolchain) |
+| 언어 | Java 21 (Gradle toolchain, backend·ledger-api 와 같음) |
 | 프레임워크 | Spring Boot 4.2.0, Spring Cloud 2026.0.0 (Gateway Server WebFlux) |
 | API 문서 | springdoc-openapi 3.2.1 (webflux UI) |
+| 빌드 | Gradle 9.9.3 (래퍼 포함, Groovy DSL) |
 | 테스트 | JUnit 5, WebTestClient, OkHttp MockWebServer 5 |
 
 ## 시작하기
